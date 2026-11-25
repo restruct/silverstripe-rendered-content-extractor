@@ -10,6 +10,8 @@ and the module uses [Semantic Versioning](https://semver.org/).
 - `PageRenderer::render()`: in-process render of a page through its own controller, in the draft or live stage,
   as a given member or anonymously, with an action and GET variables; returns a `RenderResult` (status, headers,
   HTML, the record as read in that stage, the stage, an error message).
+- `PageRenderer::isRendering()`: true while a render or `isolated()` runs, so page code can skip side effects
+  (view counters, mail, outside calls) for a render that is not a real visit.
 - `PageRenderer::isolated()`: the same save/reset/restore of global state for callers that render their own way.
 - `ContentNarrower::narrow()`: the first visible `<main>`, else the body, minus `ignore_selectors` (CSS compound
   selectors or XPath; defaults `[data-content-ignore]`, the `[data-ai-ignore]` alias and Vue directives).

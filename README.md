@@ -63,6 +63,18 @@ middleware stack, by design: headers that middlewares add to a real response (Ca
 `HTTPCacheControlMiddleware`, security headers) are not there, and a check that needs them should test the
 middleware configuration rather than the render.
 
+**Side effects.** A render runs the page's own controller (`init()`, the action) and templates for real, as the
+member passed in: for a draft render that is the CMS editor. Page code that counts views, sends mail, calls an
+outside service or writes records does that for a render too. Check `PageRenderer::isRendering()` (true inside
+`render()` and `isolated()`, nested calls included) and skip such work:
+
+```php
+if (!PageRenderer::isRendering()) {
+    $this->data()->ViewCount++;
+    $this->data()->write();
+}
+```
+
 **Callers authorise.** The page's own access checks run as usual (a draft-only page rendered for an anonymous
 visitor is refused by `ContentController::init()`), but whoever hands the HTML on decides who may see it. Render
 as the member who asked, not as an administrator.

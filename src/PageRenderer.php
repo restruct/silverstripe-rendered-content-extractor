@@ -62,6 +62,10 @@ use Throwable;
  * in onBeforeIsolate / onAfterIsolate; <% cached %> partials, which render from the partial cache as on the front
  * end.
  *
+ * Side effects: the page's controller (init() and the action) and its templates run for real, as the member
+ * passed in. Code that counts views, sends mail, calls outside services or writes records does so for a render
+ * too, unless it checks isRendering().
+ *
  * Callers authorise: this renders whatever it is asked to. The page's own access checks still run (a draft-only
  * page rendered for an anonymous visitor is refused by ContentController::init()), but a caller that hands out
  * the HTML must decide who may see it.
@@ -74,6 +78,22 @@ class PageRenderer
     use Injectable;
     use Configurable;
     use Extensible;
+
+    /**
+     * How many renders (or isolated() calls) are running: they can nest.
+     */
+    private static int $depth = 0;
+
+    /**
+     * Whether code is running inside a render or isolated(): true for the page's controller, its init() and
+     * templates. A render runs the page's own code as the member passed in (the CMS editor, for a draft), so
+     * page code with side effects (view counters, mail, calls to outside services, writes) can check this and
+     * skip them for a render that is not a real visit.
+     */
+    public static function isRendering(): bool
+    {
+        return static::$depth > 0;
+    }
 
     /**
      * Render the page and return the response as its controller produced it.
@@ -153,6 +173,7 @@ class PageRenderer
         $request = $hadRequest ? $injector->get(HTTPRequest::class) : null;
         $top = $this->currentController();
 
+        static::$depth++;
         try {
             # --- Reset to what a front-end request starts with ---
             # The configured front-end themes, explicitly: an empty list means "config" on SS6 but "the defaults"
@@ -186,6 +207,7 @@ class PageRenderer
                 });
             });
         } finally {
+            static::$depth--;
             # --- Restore, in reverse ---
             # Pop whatever is above the caller's controller: our ContentController, and a page controller that
             # threw before popping itself
