@@ -234,7 +234,7 @@ class PageRendererTest extends SapphireTest
         $base = Controller::curr();
         $base?->popCurrent();
         try {
-            $this->assertNull(Controller::curr(), 'fixture: no controller, as in a CLI task');
+            $this->assertNull($this->currentController(), 'fixture: no controller, as in a CLI task');
             $hadRequest = Injector::inst()->has(HTTPRequest::class);
             $currentPage = $this->rawCurrentPage();
 
@@ -242,7 +242,7 @@ class PageRendererTest extends SapphireTest
 
             $this->assertSame(200, $result->getStatusCode(), (string) $result->getError());
             $this->assertStringContainsString('LIVETEXT', $result->getHtml());
-            $this->assertNull(Controller::curr(), 'nothing left on the controller stack');
+            $this->assertNull($this->currentController(), 'nothing left on the controller stack');
             $this->assertSame($hadRequest, Injector::inst()->has(HTTPRequest::class), 'no request service left behind');
             $this->assertSame($currentPage, $this->rawCurrentPage(), 'Director current page as it was');
         } finally {
@@ -369,6 +369,18 @@ class PageRendererTest extends SapphireTest
             'cacheState' => $cache->getState(),
             'requirements' => Requirements::backend(),
         ];
+    }
+
+    /**
+     * The current controller or null. On SS5 Controller::curr() warns on an empty stack (has_curr() asks first);
+     * SS6 removed has_curr() and returns null.
+     */
+    private function currentController(): ?Controller
+    {
+        if (method_exists(Controller::class, 'has_curr') && !Controller::has_curr()) {
+            return null;
+        }
+        return Controller::curr();
     }
 
     /**
