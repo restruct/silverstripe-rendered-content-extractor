@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: SS${{ matrix.ss }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # composer.json: framework ^5.4 || ^6. The oldest and newest PHP of each major; SS5 runs PHPUnit 9.6
+        # (recipe-testing ^3), SS6 PHPUnit 11 (recipe-testing ^4). Elemental is installed in every leg: the
+        # draft/live test renders a block.
+        include:
+          - ss: '6'
+            php: '8.3'
+            cms: '^6'
+            testing: '^4'
+            elemental: '^6'
+          - ss: '6'
+            php: '8.4'
+            cms: '^6'
+            testing: '^4'
+            elemental: '^6'
+          - ss: '5.4'
+            php: '8.1'
+            cms: '^5.4'
+            testing: '^3'
+            elemental: '^5'
+          - ss: '5.4'
+            php: '8.3'
+            cms: '^5.4'
+            testing: '^3'
+            elemental: '^5'
+
+    services:
+      database:
+        # MariaDB, matching the local development machines and the production servers
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: ss_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+
+    env:
+      SS_DATABASE_CLASS: MySQLDatabase
+      SS_DATABASE_SERVER: 127.0.0.1
+      SS_DATABASE_PORT: 3306
+      SS_DATABASE_USERNAME: root
+      SS_DATABASE_PASSWORD: root
+      SS_DATABASE_NAME: ss_ci
+      SS_ENVIRONMENT_TYPE: dev
+
+    steps:
+      - name: Check out the module
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: module
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, intl, pdo_mysql, mysqli, gd, zip, dom, xml, libxml, tokenizer, simplexml, ctype, session
+          tools: composer:v2
+          coverage: none
+
+      - name: Build a host project
+        # The module needs a booted Silverstripe app to be tested. It is required through a PATH repository,
+        # symlinked on purpose: /tests is export-ignore in .gitattributes, so a dist install has no tests.
+        # A path dependency's autoload-dev is not loaded, hence the test namespace in the host's autoload-dev.
+        # The tests bring their own page types and theme, so the host needs no Page class or theme.
+        run: |
+          mkdir -p app-host
+          cd app-host
+          cat > composer.json <<JSON
+          {
+            "name": "restruct/ci-host",
+            "require": {
+              "silverstripe/recipe-cms": "${{ matrix.cms }}",
+              "silverstripe/recipe-testing": "${{ matrix.testing }}",
+              "dnadesign/silverstripe-elemental": "${{ matrix.elemental }}",
+              "restruct/silverstripe-page-render": "*"
+            },
+            "repositories": [
+              { "type": "path", "url": "../module", "options": { "symlink": true } }
+            ],
+            "autoload-dev": {
+              "psr-4": {
+                "Restruct\\\\Silverstripe\\\\PageRender\\\\Tests\\\\": "vendor/restruct/silverstripe-page-render/tests/"
+              }
+            },
+            "minimum-stability": "dev",
+            "prefer-stable": true,
+            "config": { "allow-plugins": true }
+          }
+          JSON
+          # SS5: Packagist's advisories block cms 5.4 and its dependencies. Use the restruct SS5 security forks
+          # (patched -pN tags) and the advisory feed that matches them, in this order: forks, feed, Packagist
+          # without the forked names, no default Packagist. Same setup as the restruct/silverstripe-mfa README.
+          if [ "${{ matrix.ss }}" = "5.4" ]; then
+            php -r '
+              $f = "composer.json";
+              $j = json_decode(file_get_contents($f), true);
+              $forks = ["framework", "versioned", "assets", "userforms", "mfa"];
+              $repos = $j["repositories"];
+              foreach ($forks as $name) {
+                  $repos[] = ["type" => "vcs", "url" => "https://github.com/restruct/silverstripe-$name", "only" => ["silverstripe/$name"]];
+              }
+              $repos[] = ["type" => "composer", "url" => "https://restruct.github.io/ss5-advisories"];
+              $repos[] = ["type" => "composer", "url" => "https://repo.packagist.org",
+                  "exclude" => array_merge(array_map(fn ($n) => "silverstripe/$n", $forks), ["silverstripe/cms"])];
+              $repos[] = ["packagist.org" => false];
+              $j["repositories"] = $repos;
+              file_put_contents($f, json_encode($j, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+            '
+          fi
+          composer update --no-interaction --no-progress
+          composer show | grep -E '^silverstripe/(framework|versioned|assets|cms) '
+
+      - name: Configure the test suite
+        run: |
+          cd app-host
+          cat > phpunit.xml <<'XML'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!-- failOnWarning: a warning fails the build. failOnEmptyTestSuite: a suite that finds no tests
+               (wrong path, broken autoload) fails instead of passing. -->
+          <phpunit bootstrap="vendor/silverstripe/framework/tests/bootstrap.php" colors="true"
+                   failOnWarning="true" failOnEmptyTestSuite="true">
+              <testsuites>
+                  <testsuite name="page-render">
+                      <directory>vendor/restruct/silverstripe-page-render/tests</directory>
+                  </testsuite>
+              </testsuites>
+          </phpunit>
+          XML
+
+      - name: Run tests
+        working-directory: app-host
+        env:
+          # PHPUnit 11 treats a bare flush=1 argument as a test path; SS_PHPUNIT_FLUSH flushes instead
+          SS_PHPUNIT_FLUSH: 1
+        run: vendor/bin/phpunit --testsuite page-render
+
+      - name: Boot the app and build the database
+        # The suite proves the classes behave; this proves the module does not break a real boot
+        working-directory: app-host
+        # SS6 sake is a Symfony console (db:build); SS5 sake takes a URL (dev/build)
+        run: |
+          if [ "${{ matrix.ss }}" = "6" ]; then
+            vendor/bin/sake db:build --flush
+          else
+            vendor/bin/sake dev/build flush=1
+          fi
+
+  lint:
+    name: Lint PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Syntax check every PHP file
+        run: find src tests -name '*.php' -print0 | xargs -0 -n1 php -l

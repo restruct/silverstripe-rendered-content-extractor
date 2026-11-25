@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to this module. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the module uses [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- `PageRenderer::render()`: in-process render of a page through its own controller, in the draft or live stage,
+  as a given member or anonymously, with an action and GET variables; returns a `RenderResult` (status, headers,
+  HTML, the record as read in that stage, the stage, an error message).
+- `PageRenderer::isolated()`: the same save/reset/restore of global state for callers that render their own way.
+- `ContentNarrower::narrow()`: the first visible `<main>`, else the body, minus `ignore_selectors` (CSS compound
+  selectors or XPath; defaults `[data-content-ignore]`, the `[data-ai-ignore]` alias and Vue directives).
+- `HtmlHead`: title, lang, metas by name or property (x-* CMS metas filtered from lists), links by rel, JSON-LD.
+- `PageEligibility`: `excluded_classes` and an `updateIsEligible` hook with a context.
