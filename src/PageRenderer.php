@@ -55,6 +55,7 @@ use Throwable;
  * - Injector HTTPRequest service and the session: the render request, with a fresh empty Session, so the
  *   CMS session is neither read nor written.
  * - Current member: Member::actAs(), null for an anonymous visitor.
+ * - $_SERVER['REQUEST_URI']: the page's URL while its controller runs; SS5 rewrites '#anchor' links from it.
  *
  * Not covered: state owned by other modules (a Fluent locale, a subsite), which an extension can save and restore
  * in onBeforeIsolate / onAfterIsolate; <% cached %> partials, which render from the partial cache as on the front
@@ -147,12 +148,13 @@ class PageRenderer
         $cache = HTTPCacheControlMiddleware::singleton();
         $hadRequest = $injector->has(HTTPRequest::class);
         $request = $hadRequest ? $injector->get(HTTPRequest::class) : null;
-        $top = Controller::curr();
+        $top = $this->currentController();
 
         try {
             # --- Reset to what a front-end request starts with ---
-            # Empty = SSViewer.themes from config; null = the configured default for the other two
-            SSViewer::set_themes([]);
+            # The configured front-end themes, explicitly: an empty list means "config" on SS6 but "the defaults"
+            # on SS5. null = the configured default for the two after it
+            SSViewer::set_themes((array) SSViewer::config()->uninherited('themes'));
             SSViewer::setRewriteHashLinksDefault(null);
             ContentNegotiator::setEnabled(null);
             i18n::set_locale(i18n::config()->uninherited('default_locale'));
@@ -184,7 +186,7 @@ class PageRenderer
             # --- Restore, in reverse ---
             # Pop whatever is above the caller's controller: our ContentController, and a page controller that
             # threw before popping itself
-            while (($current = Controller::curr()) !== null && $current !== $top) {
+            while (($current = $this->currentController()) !== null && $current !== $top) {
                 $current->popCurrent();
             }
             if ($hadRequest) {
@@ -199,7 +201,8 @@ class PageRenderer
             i18n::set_locale($locale);
             ContentNegotiator::setEnabled($negotiator);
             SSViewer::setRewriteHashLinksDefault($rewriteHashLinks);
-            SSViewer::set_themes($themes ?? []);
+            # As read: SS5 keeps null for "not set", SS6 an empty array
+            SSViewer::set_themes($themes);
         }
     }
 
@@ -219,12 +222,23 @@ class PageRenderer
         }
         Injector::inst()->registerService($request, HTTPRequest::class);
 
+        # Templates read it: SS5 rewrites '#anchor' links from REQUEST_URI alone, SS6 when rewriting for PHP output
+        $hadRequestUri = array_key_exists('REQUEST_URI', $_SERVER);
+        $requestUri = $_SERVER['REQUEST_URI'] ?? null;
+        $_SERVER['REQUEST_URI'] = Director::baseURL() . $path . ($vars ? '?' . http_build_query($vars) : '');
+
         $controller = ModelAsController::controller_for($record);
         try {
             $response = $controller->handleRequest($request);
         } catch (HTTPResponse_Exception $e) {
             # httpError() and permission failures in init() arrive this way
             $response = $e->getResponse();
+        } finally {
+            if ($hadRequestUri) {
+                $_SERVER['REQUEST_URI'] = $requestUri;
+            } else {
+                unset($_SERVER['REQUEST_URI']);
+            }
         }
         return new RenderResult(
             $response->getStatusCode(),
@@ -243,6 +257,18 @@ class PageRenderer
         $request = new HTTPRequest('GET', $url, $vars);
         $request->setSession(new Session([]));
         return $request;
+    }
+
+    /**
+     * The current controller, or null when the stack is empty. SS5's Controller::curr() warns on an empty stack
+     * (has_curr() tells first); SS6 removed has_curr() and returns null.
+     */
+    private function currentController(): ?Controller
+    {
+        if (method_exists(Controller::class, 'has_curr') && !Controller::has_curr()) {
+            return null;
+        }
+        return Controller::curr();
     }
 
     private function assertStage(string $stage): void
