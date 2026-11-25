@@ -56,6 +56,7 @@ use Throwable;
  *   CMS session is neither read nor written.
  * - Current member: Member::actAs(), null for an anonymous visitor.
  * - $_SERVER['REQUEST_URI']: the page's URL while its controller runs; SS5 rewrites '#anchor' links from it.
+ * - SS5's SSViewer::$topLevel: the template engine's stack, left unbalanced by a template that throws.
  *
  * Not covered: state owned by other modules (a Fluent locale, a subsite), which an extension can save and restore
  * in onBeforeIsolate / onAfterIsolate; <% cached %> partials, which render from the partial cache as on the front
@@ -141,6 +142,8 @@ class PageRenderer
         );
         $negotiator = $this->readStatic(ContentNegotiator::class, 'current_enabled', ContentNegotiator::getEnabled());
         $locale = i18n::get_locale();
+        # SS5 only: the template engine's stack of top-level items, which a render that throws leaves unbalanced
+        $topLevel = $this->readStatic(SSViewer::class, 'topLevel', null);
         $backend = Requirements::backend();
         $defaultReadingMode = Versioned::get_default_reading_mode();
         # Raw: get_current_page() falls back to Controller::curr(), and restoring that would pin the controller
@@ -203,6 +206,9 @@ class PageRenderer
             SSViewer::setRewriteHashLinksDefault($rewriteHashLinks);
             # As read: SS5 keeps null for "not set", SS6 an empty array
             SSViewer::set_themes($themes);
+            if ($topLevel !== null) {
+                $this->writeStatic(SSViewer::class, 'topLevel', $topLevel);
+            }
         }
     }
 
@@ -295,5 +301,13 @@ class PageRenderer
         } catch (ReflectionException) {
             return $fallback;
         }
+    }
+
+    /**
+     * Put back a protected static that has no setter. Only called for a property readStatic() found.
+     */
+    private function writeStatic(string $class, string $property, mixed $value): void
+    {
+        (new ReflectionProperty($class, $property))->setValue(null, $value);
     }
 }
