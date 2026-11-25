@@ -1,0 +1,273 @@
+<?php
+
+namespace Restruct\Silverstripe\PageRender;
+
+use InvalidArgumentException;
+use Psr\Log\LoggerInterface;
+use ReflectionException;
+use ReflectionProperty;
+use SilverStripe\CMS\Controllers\ContentController;
+use SilverStripe\CMS\Controllers\ModelAsController;
+use SilverStripe\CMS\Model\SiteTree;
+use SilverStripe\Control\ContentNegotiator;
+use SilverStripe\Control\Controller;
+use SilverStripe\Control\Director;
+use SilverStripe\Control\HTTPRequest;
+use SilverStripe\Control\HTTPResponse_Exception;
+use SilverStripe\Control\Middleware\HTTPCacheControlMiddleware;
+use SilverStripe\Control\Session;
+use SilverStripe\Core\Config\Configurable;
+use SilverStripe\Core\Extensible;
+use SilverStripe\Core\Injector\Injectable;
+use SilverStripe\Core\Injector\Injector;
+use SilverStripe\i18n\i18n;
+use SilverStripe\Security\Member;
+use SilverStripe\Versioned\Versioned;
+use SilverStripe\View\Requirements;
+use SilverStripe\View\Requirements_Backend;
+use SilverStripe\View\SSViewer;
+use Throwable;
+
+/**
+ * Renders a page in-process, through its own controller and templates, in a given stage and as a given member,
+ * without an HTTP round trip (so it works for drafts, behind basic auth, on non-public environments, and needs no
+ * SSRF guard) and without leaving a trace in the request it runs inside.
+ *
+ * Global state a front-end render reads or writes, and what isolated() does with it (each is saved, reset for the
+ * render, and restored afterwards, also when the page throws):
+ * - Versioned reading mode: set to the requested stage (withVersionedMode() restores it).
+ * - Versioned DEFAULT reading mode: withVersionedMode() does NOT restore it. Set to the stage being rendered, as
+ *   the CMS does for its preview, so links in a draft render carry no ?stage=Stage.
+ * - SSViewer themes: AdminController::init() swaps in admin_themes; without a reset the page renders with the
+ *   admin theme's templates (framework's bare Page.ss). Reset to the configured front-end themes.
+ * - SSViewer hash-link rewriting: AdminController::init() turns it off; reset to config, as on the front end.
+ * - ContentNegotiator: AdminController::init() turns it off; reset to config.
+ * - i18n locale: AdminController::init() sets the editor's CMS locale; reset to i18n.default_locale, so <%t %>
+ *   strings come out in the site's language.
+ * - Requirements backend: a fresh one, so the page's CSS/JS ends up in its own HTML and not in the CMS response,
+ *   and the CMS's requirements do not end up in the page.
+ * - HTTPCacheControlMiddleware: an Injector singleton page code changes (publicCache, disableCache); a fresh one
+ *   for the render.
+ * - Director current page: ContentController::handleRequest() sets it and then NULLS it rather than restoring it.
+ * - Controller stack: a ContentController is pushed (page code commonly assumes Controller::curr()), and
+ *   anything left above the caller's controller is popped (ContentController pops itself only on an
+ *   HTTPResponse_Exception, not on other exceptions).
+ * - Injector HTTPRequest service and the session: the render request, with a fresh empty Session, so the
+ *   CMS session is neither read nor written.
+ * - Current member: Member::actAs(), null for an anonymous visitor.
+ *
+ * Not covered: state owned by other modules (a Fluent locale, a subsite), which an extension can save and restore
+ * in onBeforeIsolate / onAfterIsolate; <% cached %> partials, which render from the partial cache as on the front
+ * end.
+ *
+ * Callers authorise: this renders whatever it is asked to. The page's own access checks still run (a draft-only
+ * page rendered for an anonymous visitor is refused by ContentController::init()), but a caller that hands out
+ * the HTML must decide who may see it.
+ *
+ * Extension hooks: onBeforeIsolate(string $stage, ?Member $member), onAfterIsolate(string $stage, ?Member $member),
+ * updateRenderResult(RenderResult &$result).
+ */
+class PageRenderer
+{
+    use Injectable;
+    use Configurable;
+    use Extensible;
+
+    /**
+     * Render the page and return the response as its controller produced it.
+     *
+     * @param string $stage Versioned::LIVE (what visitors see) or Versioned::DRAFT
+     * @param Member|null $member Who to render as; null for an anonymous visitor ("as a search engine sees it")
+     * @param string $action A controller action (and further URL segments, 'detail/5'); '' for the index
+     * @param array<string, mixed> $vars GET variables of the render request
+     */
+    public function render(
+        SiteTree $page,
+        string $stage = Versioned::LIVE,
+        ?Member $member = null,
+        string $action = '',
+        array $vars = []
+    ): RenderResult {
+        $this->assertStage($stage);
+        try {
+            $result = $this->isolated($stage, $member, function () use ($page, $stage, $action, $vars) {
+                # Re-read in the chosen stage: the caller may hold a live, stale or other-stage copy
+                $record = Versioned::get_by_stage(SiteTree::class, $stage)->byID($page->ID);
+                if (!$record) {
+                    return new RenderResult(404, [], '', $page, $stage, sprintf(
+                        'Page #%d does not exist in stage %s',
+                        $page->ID,
+                        $stage
+                    ));
+                }
+                return $this->handle($record, $stage, $action, $vars);
+            });
+        } catch (Throwable $e) {
+            # State is already restored here (isolated()'s finally ran)
+            Injector::inst()->get(LoggerInterface::class)->warning(sprintf(
+                '[page-render] Rendering page #%d (%s) failed: %s: %s',
+                $page->ID,
+                $stage,
+                get_class($e),
+                $e->getMessage()
+            ), ['exception' => $e]);
+            $result = new RenderResult(500, [], '', $page, $stage, $e->getMessage());
+        }
+        $this->extend('updateRenderResult', $result);
+        return $result;
+    }
+
+    /**
+     * Run $fn under the conditions render() uses (front-end themes, the given stage and member, a fresh session,
+     * Requirements backend and cache control, a ContentController on the stack) and put everything back afterwards.
+     * For callers that render in their own way, e.g. through a different template, but need the same isolation.
+     *
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    public function isolated(string $stage, ?Member $member, callable $fn): mixed
+    {
+        $this->assertStage($stage);
+        $injector = Injector::inst();
+
+        # --- Save ---
+        $themes = $this->readStatic(SSViewer::class, 'current_themes', SSViewer::get_themes());
+        $rewriteHashLinks = $this->readStatic(
+            SSViewer::class,
+            'current_rewrite_hash_links',
+            SSViewer::getRewriteHashLinksDefault()
+        );
+        $negotiator = $this->readStatic(ContentNegotiator::class, 'current_enabled', ContentNegotiator::getEnabled());
+        $locale = i18n::get_locale();
+        $backend = Requirements::backend();
+        $defaultReadingMode = Versioned::get_default_reading_mode();
+        # Raw: get_current_page() falls back to Controller::curr(), and restoring that would pin the controller
+        $currentPage = $this->readStatic(Director::class, 'current_page', null);
+        $cache = HTTPCacheControlMiddleware::singleton();
+        $hadRequest = $injector->has(HTTPRequest::class);
+        $request = $hadRequest ? $injector->get(HTTPRequest::class) : null;
+        $top = Controller::curr();
+
+        try {
+            # --- Reset to what a front-end request starts with ---
+            # Empty = SSViewer.themes from config; null = the configured default for the other two
+            SSViewer::set_themes([]);
+            SSViewer::setRewriteHashLinksDefault(null);
+            ContentNegotiator::setEnabled(null);
+            i18n::set_locale(i18n::config()->uninherited('default_locale'));
+            Requirements::set_backend(Requirements_Backend::create());
+            Director::set_current_page(null);
+            $injector->registerService(HTTPCacheControlMiddleware::create(), HTTPCacheControlMiddleware::class);
+
+            $renderRequest = $this->newRequest('');
+            $injector->registerService($renderRequest, HTTPRequest::class);
+            # A bare front-end controller, for page code that assumes Controller::curr() (Link() implementations
+            # reading the current request); the page's own controller goes on top of it in render()
+            $controller = ContentController::create();
+            $controller->setRequest($renderRequest);
+            $controller->pushCurrent();
+
+            return Versioned::withVersionedMode(function () use ($stage, $member, $fn) {
+                Versioned::set_stage($stage);
+                Versioned::set_default_reading_mode(Versioned::get_reading_mode());
+                return Member::actAs($member, function () use ($stage, $member, $fn) {
+                    $this->extend('onBeforeIsolate', $stage, $member);
+                    try {
+                        return $fn();
+                    } finally {
+                        $this->extend('onAfterIsolate', $stage, $member);
+                    }
+                });
+            });
+        } finally {
+            # --- Restore, in reverse ---
+            # Pop whatever is above the caller's controller: our ContentController, and a page controller that
+            # threw before popping itself
+            while (($current = Controller::curr()) !== null && $current !== $top) {
+                $current->popCurrent();
+            }
+            if ($hadRequest) {
+                $injector->registerService($request, HTTPRequest::class);
+            } else {
+                $injector->unregisterNamedObject(HTTPRequest::class);
+            }
+            $injector->registerService($cache, HTTPCacheControlMiddleware::class);
+            Director::set_current_page($currentPage);
+            Versioned::set_default_reading_mode($defaultReadingMode);
+            Requirements::set_backend($backend);
+            i18n::set_locale($locale);
+            ContentNegotiator::setEnabled($negotiator);
+            SSViewer::setRewriteHashLinksDefault($rewriteHashLinks);
+            SSViewer::set_themes($themes ?? []);
+        }
+    }
+
+    /**
+     * Hand a request for the page's URL (plus action) to the page's own controller, as routing would after
+     * ModelAsController matched the page: the page's segments are already shifted off, the action remains.
+     */
+    protected function handle(SiteTree $record, string $stage, string $action, array $vars): RenderResult
+    {
+        $action = trim($action, '/');
+        $path = trim((string) parse_url((string) $record->RelativeLink($action !== '' ? $action : null), PHP_URL_PATH), '/');
+        $request = $this->newRequest($path, $vars);
+        # The page's own segments (a locale prefix or parents included) are consumed; the action is left to match
+        $pageSegments = ($path === '' ? 0 : count(explode('/', $path))) - ($action === '' ? 0 : count(explode('/', $action)));
+        if ($pageSegments > 0) {
+            $request->shift($pageSegments);
+        }
+        Injector::inst()->registerService($request, HTTPRequest::class);
+
+        $controller = ModelAsController::controller_for($record);
+        try {
+            $response = $controller->handleRequest($request);
+        } catch (HTTPResponse_Exception $e) {
+            # httpError() and permission failures in init() arrive this way
+            $response = $e->getResponse();
+        }
+        return new RenderResult(
+            $response->getStatusCode(),
+            $response->getHeaders(),
+            (string) $response->getBody(),
+            $record,
+            $stage
+        );
+    }
+
+    /**
+     * A GET request with a fresh session, so nothing of the session of the request we run inside is read or written.
+     */
+    protected function newRequest(string $url, array $vars = []): HTTPRequest
+    {
+        $request = new HTTPRequest('GET', $url, $vars);
+        $request->setSession(new Session([]));
+        return $request;
+    }
+
+    private function assertStage(string $stage): void
+    {
+        if ($stage !== Versioned::DRAFT && $stage !== Versioned::LIVE) {
+            throw new InvalidArgumentException(sprintf(
+                "Stage must be Versioned::DRAFT ('%s') or Versioned::LIVE ('%s'), got '%s'",
+                Versioned::DRAFT,
+                Versioned::LIVE,
+                $stage
+            ));
+        }
+    }
+
+    /**
+     * The raw value of a protected static. The public getters resolve "not set" to the config default, and
+     * restoring that resolved value would pin it: a later config change (or a test's) would no longer apply.
+     * Falls back to the getter's value if the property is ever renamed.
+     */
+    private function readStatic(string $class, string $property, mixed $fallback): mixed
+    {
+        try {
+            return (new ReflectionProperty($class, $property))->getValue();
+        } catch (ReflectionException) {
+            return $fallback;
+        }
+    }
+}
