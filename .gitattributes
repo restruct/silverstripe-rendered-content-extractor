@@ -1,0 +1,6 @@
+# Left out of dist installs: a site needs src/ and _config/ only
+/tests export-ignore
+/.github export-ignore
+/.gitattributes export-ignore
+/.editorconfig export-ignore
+/phpunit.xml.dist export-ignore
