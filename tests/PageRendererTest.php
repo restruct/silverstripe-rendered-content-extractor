@@ -304,6 +304,28 @@ class PageRendererTest extends SapphireTest
         $this->assertSame('WebPage', $result->head()->jsonLd()[0]['@type'] ?? null);
     }
 
+    public function testIsRenderingIsTrueOnlyWhileRendering(): void
+    {
+        $renderer = PageRenderer::singleton();
+        $this->assertFalse(PageRenderer::isRendering(), 'not outside a render');
+        $this->assertTrue($renderer->isolated(Versioned::LIVE, null, fn () => PageRenderer::isRendering()));
+        # Nested: still true inside, false only once the outer one is done
+        $nested = $renderer->isolated(Versioned::LIVE, null, function () use ($renderer) {
+            $inner = $renderer->isolated(Versioned::LIVE, null, fn () => PageRenderer::isRendering());
+            return [$inner, PageRenderer::isRendering()];
+        });
+        $this->assertSame([true, true], $nested);
+        $this->assertFalse(PageRenderer::isRendering());
+
+        try {
+            $renderer->isolated(Versioned::LIVE, null, function () {
+                throw new \RuntimeException('page code failed');
+            });
+        } catch (\RuntimeException) {
+        }
+        $this->assertFalse(PageRenderer::isRendering(), 'reset after an exception too');
+    }
+
     public function testIsolatedRunsCodeUnderTheSameConditions(): void
     {
         $this->logInWithPermission('ADMIN');
