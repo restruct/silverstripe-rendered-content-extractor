@@ -55,7 +55,8 @@ class RenderTestPageController extends ContentController implements TestOnly
 
         $this->getResponse()->addHeader('X-Robots-Tag', 'noindex, nofollow');
         $this->getResponse()->addHeader('Link', '<https://example.com/page.md>; rel="alternate"; type="text/markdown"');
-        Requirements::css('front-marker.css');
+        # An absolute URL: Requirements resolves a relative one to a file and notices when it does not exist
+        Requirements::css('https://example.com/front-marker.css');
         HTTPCacheControlMiddleware::singleton()->publicCache(true, 600);
         $request->getSession()->set('front-marker', 'written by the page');
     }

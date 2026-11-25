@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
+use ReflectionProperty;
 use Restruct\Silverstripe\PageRender\NarrowedContent;
 use Restruct\Silverstripe\PageRender\PageRenderer;
 use Restruct\Silverstripe\PageRender\Tests\Fixtures\RenderTestPage;
@@ -235,6 +236,7 @@ class PageRendererTest extends SapphireTest
         try {
             $this->assertNull(Controller::curr(), 'fixture: no controller, as in a CLI task');
             $hadRequest = Injector::inst()->has(HTTPRequest::class);
+            $currentPage = $this->rawCurrentPage();
 
             $result = PageRenderer::singleton()->render($page);
 
@@ -242,7 +244,7 @@ class PageRendererTest extends SapphireTest
             $this->assertStringContainsString('LIVETEXT', $result->getHtml());
             $this->assertNull(Controller::curr(), 'nothing left on the controller stack');
             $this->assertSame($hadRequest, Injector::inst()->has(HTTPRequest::class), 'no request service left behind');
-            $this->assertNull(Director::get_current_page());
+            $this->assertSame($currentPage, $this->rawCurrentPage(), 'Director current page as it was');
         } finally {
             $base?->pushCurrent();
         }
@@ -369,6 +371,15 @@ class PageRendererTest extends SapphireTest
         ];
     }
 
+    /**
+     * Director's own current page. get_current_page() falls back to Controller::curr() when none is set, so it
+     * cannot tell "not set" from "set to the controller".
+     */
+    private function rawCurrentPage(): mixed
+    {
+        return (new ReflectionProperty(Director::class, 'current_page'))->getValue();
+    }
+
     private function assertCmsStateRestored(array $state, Member $member): void
     {
         $this->assertSame($this->cms, Controller::curr(), 'controller stack balanced');
@@ -378,7 +389,7 @@ class PageRendererTest extends SapphireTest
         $this->assertSame('nl_NL', i18n::get_locale(), "the editor's locale back");
         $this->assertSame($state['readingMode'], Versioned::get_reading_mode(), 'reading mode back');
         $this->assertSame($state['defaultReadingMode'], Versioned::get_default_reading_mode(), 'default reading mode back');
-        $this->assertSame($state['currentPage'], Director::get_current_page(), 'Director current page back');
+        $this->assertSame($state['currentPage'], $this->rawCurrentPage(), 'Director current page back');
         $this->assertSame($state['cache'], HTTPCacheControlMiddleware::singleton(), 'cache middleware back');
         $this->assertSame($state['cacheState'], $state['cache']->getState(), 'and its state untouched');
         $this->assertSame($state['request'], Injector::inst()->get(HTTPRequest::class), 'request service back');
