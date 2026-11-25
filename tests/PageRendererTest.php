@@ -11,6 +11,7 @@ use Psr\Log\LoggerInterface;
 use ReflectionProperty;
 use Restruct\Silverstripe\PageRender\NarrowedContent;
 use Restruct\Silverstripe\PageRender\PageRenderer;
+use Restruct\Silverstripe\PageRender\Tests\Fixtures\BrokenTemplatePage;
 use Restruct\Silverstripe\PageRender\Tests\Fixtures\RenderTestPage;
 use Restruct\Silverstripe\PageRender\Tests\Fixtures\RenderTestPageController;
 use Restruct\Silverstripe\PageRender\Tests\Fixtures\ThrowingTestPage;
@@ -44,6 +45,7 @@ class PageRendererTest extends SapphireTest
     protected static $extra_dataobjects = [
         RenderTestPage::class,
         ThrowingTestPage::class,
+        BrokenTemplatePage::class,
     ];
 
     protected static $required_extensions = [
@@ -198,6 +200,34 @@ class PageRendererTest extends SapphireTest
         $this->assertSame('', $result->getHtml());
         $this->assertTrue($handler->hasWarningThatContains('Broken page'), 'logged as a warning');
         # The controller pushed itself and never popped (ContentController pops only on HTTPResponse_Exception)
+        $this->assertCmsStateRestored($state, $member);
+    }
+
+    public function testAnExceptionHalfWayThroughTheTemplate(): void
+    {
+        Injector::inst()->registerService(new Logger('test', [new TestHandler()]), LoggerInterface::class);
+        $page = BrokenTemplatePage::create(['Title' => 'Broken template', 'URLSegment' => 'broken-template']);
+        $page->write();
+        $page->publishSingle();
+        $this->logInWithPermission('ADMIN');
+        $member = Security::getCurrentUser();
+        $state = $this->simulateCmsRequest(null);
+        # SS5's template engine keeps a static stack of top-level items, pushed and popped around each render
+        $topLevel = property_exists(SSViewer::class, 'topLevel')
+            ? (new ReflectionProperty(SSViewer::class, 'topLevel'))->getValue()
+            : null;
+
+        $result = PageRenderer::singleton()->render($page, Versioned::LIVE);
+
+        $this->assertSame(500, $result->getStatusCode());
+        $this->assertStringContainsString('Broken template', (string) $result->getError());
+        if ($topLevel !== null) {
+            $this->assertSame(
+                $topLevel,
+                (new ReflectionProperty(SSViewer::class, 'topLevel'))->getValue(),
+                'the template stack is balanced again'
+            );
+        }
         $this->assertCmsStateRestored($state, $member);
     }
 
