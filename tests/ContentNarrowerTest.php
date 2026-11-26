@@ -236,6 +236,55 @@ class ContentNarrowerTest extends SapphireTest
         $this->assertSame('<p>Article</p>', $content->getHtml());
     }
 
+    public function testCustomContentSelectorsAreEmptyByDefault(): void
+    {
+        $this->assertSame([], ContentNarrower::config()->get('custom_content_selectors'));
+    }
+
+    public function testCustomContentSelectorsAreTriedBeforeContentSelectors(): void
+    {
+        # What YAML does: config lists append, so this list is the way to put a container in front
+        ContentNarrower::config()->merge('custom_content_selectors', ['#content']);
+
+        $content = ContentNarrower::singleton()->narrow(
+            '<body><main><div id="content"><p>Article</p></div><aside>Related</aside></main></body>'
+        );
+
+        $this->assertSame('#content', $content->getSource());
+        $this->assertSame('<p>Article</p>', $content->getHtml());
+        $this->assertSame(
+            ['main:not([hidden])', '[role=main]', 'body'],
+            ContentNarrower::config()->get('content_selectors'),
+            'content_selectors itself is unchanged'
+        );
+    }
+
+    public function testACustomContentSelectorThatDoesNotMatchFallsThrough(): void
+    {
+        ContentNarrower::config()->merge('custom_content_selectors', ['#content', '//article']);
+
+        $content = ContentNarrower::singleton()->narrow('<body><main><p>Main</p></main></body>');
+
+        $this->assertSame('main:not([hidden])', $content->getSource());
+    }
+
+    public function testTheHookSeesCustomContentSelectorsInFront(): void
+    {
+        ContentNarrower::config()->merge('custom_content_selectors', ['#content']);
+        ContentNarrower::add_extension(ContentSelectorsTestExtension::class);
+        ContentSelectorsTestExtension::$pages = [];
+        ContentSelectorsTestExtension::$seen = [];
+        try {
+            ContentNarrower::create()->narrow('<body><main><p>Main</p></main></body>', SiteTree::create());
+            $this->assertSame(
+                [['#content', 'main:not([hidden])', '[role=main]', 'body']],
+                ContentSelectorsTestExtension::$seen
+            );
+        } finally {
+            ContentNarrower::remove_extension(ContentSelectorsTestExtension::class);
+        }
+    }
+
     public function testTheFirstSelectorInTheListWinsNotTheFirstElementInTheDocument(): void
     {
         $html = '<body><main><p>Main</p></main><div role="main"><p>Role</p></div></body>';

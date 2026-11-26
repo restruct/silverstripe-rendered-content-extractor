@@ -19,9 +19,17 @@ class ContentSelectorsTestExtension extends Extension implements TestOnly
      */
     public static array $pages = [];
 
+    /**
+     * The selectors each call received, before this extension changed them.
+     *
+     * @var array<int, string[]>
+     */
+    public static array $seen = [];
+
     protected function updateContentSelectors(array &$selectors, ?SiteTree $page): void
     {
         static::$pages[] = $page;
+        static::$seen[] = $selectors;
         if ($page instanceof RenderTestPage) {
             array_unshift($selectors, 'header');
         }
