@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests\Fixtures;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures;
 
 use SilverStripe\CMS\Controllers\ContentController;
 use SilverStripe\Control\Controller;

@@ -1,6 +1,6 @@
 {
-    "name": "restruct/silverstripe-page-render",
-    "description": "Render a Silverstripe page in-process (draft or live, as a given member, state-safe inside a CMS request or a queued job) and narrow the rendered HTML to its content",
+    "name": "restruct/silverstripe-rendered-content-extractor",
+    "description": "Render a CMS page in-process (draft or live, as any member) and extract its HTML, headers, content area and head; safe to call from the CMS, CLI or a queued job. It does not change how pages render.",
     "type": "silverstripe-vendormodule",
     "license": "MIT",
     "keywords": [
@@ -33,12 +33,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Restruct\\Silverstripe\\PageRender\\": "src/"
+            "Restruct\\Silverstripe\\RenderedContentExtractor\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Restruct\\Silverstripe\\PageRender\\Tests\\": "tests/"
+            "Restruct\\Silverstripe\\RenderedContentExtractor\\Tests\\": "tests/"
         }
     },
     "extra": {

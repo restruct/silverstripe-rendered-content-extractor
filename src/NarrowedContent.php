@@ -1,12 +1,12 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender;
+namespace Restruct\Silverstripe\RenderedContentExtractor;
 
 use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMXPath;
-use Restruct\Silverstripe\PageRender\Internal\HtmlParser;
+use Restruct\Silverstripe\RenderedContentExtractor\Internal\HtmlParser;
 
 /**
  * The content of a rendered page, as ContentNarrower left it: the root element (main or body) inside the parsed

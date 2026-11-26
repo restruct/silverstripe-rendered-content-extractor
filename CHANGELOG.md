@@ -5,6 +5,11 @@ and the module uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+First release as restruct/silverstripe-rendered-content-extractor, namespace
+`Restruct\Silverstripe\RenderedContentExtractor`. It was developed (never released) as
+restruct/silverstripe-page-render, namespace `Restruct\Silverstripe\PageRender`; the name now says what it does:
+it renders a page as the site would and extracts the result, it is not a renderer of its own.
+
 ### Added
 
 - `PageRenderer::render()`: in-process render of a page through its own controller, in the draft or live stage,

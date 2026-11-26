@@ -1,5 +1,5 @@
 ---
-Name: page-render
+Name: rendered-content-extractor
 ---
 # Defaults live on the classes as private statics (ContentNarrower.ignore_selectors,
 # PageEligibility.excluded_classes); a project appends to or replaces them in its own config.

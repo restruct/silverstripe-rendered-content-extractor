@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender;
+namespace Restruct\Silverstripe\RenderedContentExtractor;
 
 use InvalidArgumentException;
 use Psr\Log\LoggerInterface;
@@ -127,7 +127,7 @@ class PageRenderer
         } catch (Throwable $e) {
             # State is already restored here (isolated()'s finally ran)
             Injector::inst()->get(LoggerInterface::class)->warning(sprintf(
-                '[page-render] Rendering page #%d (%s) failed: %s: %s',
+                '[rendered-content-extractor] Rendering page #%d (%s) failed: %s: %s',
                 $page->ID,
                 $stage,
                 get_class($e),

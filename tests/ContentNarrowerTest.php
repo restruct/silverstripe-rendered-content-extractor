@@ -1,11 +1,11 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests;
 
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
-use Restruct\Silverstripe\PageRender\ContentNarrower;
+use Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\SapphireTest;
 

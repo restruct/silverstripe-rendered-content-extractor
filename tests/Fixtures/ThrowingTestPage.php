@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests\Fixtures;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures;
 
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Dev\TestOnly;
@@ -10,5 +10,5 @@ use SilverStripe\Dev\TestOnly;
  */
 class ThrowingTestPage extends SiteTree implements TestOnly
 {
-    private static string $table_name = 'PageRender_ThrowingTestPage';
+    private static string $table_name = 'RenderedContentExtractor_ThrowingTestPage';
 }

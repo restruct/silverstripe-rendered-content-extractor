@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests;
 
 use DNADesign\Elemental\Extensions\ElementalPageExtension;
 use DNADesign\Elemental\Models\ElementContent;
@@ -9,12 +9,12 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
 use ReflectionProperty;
-use Restruct\Silverstripe\PageRender\NarrowedContent;
-use Restruct\Silverstripe\PageRender\PageRenderer;
-use Restruct\Silverstripe\PageRender\Tests\Fixtures\BrokenTemplatePage;
-use Restruct\Silverstripe\PageRender\Tests\Fixtures\RenderTestPage;
-use Restruct\Silverstripe\PageRender\Tests\Fixtures\RenderTestPageController;
-use Restruct\Silverstripe\PageRender\Tests\Fixtures\ThrowingTestPage;
+use Restruct\Silverstripe\RenderedContentExtractor\NarrowedContent;
+use Restruct\Silverstripe\RenderedContentExtractor\PageRenderer;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\BrokenTemplatePage;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPage;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPageController;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\ThrowingTestPage;
 use SilverStripe\Admin\LeftAndMain;
 use SilverStripe\CMS\Controllers\ContentController;
 use SilverStripe\CMS\Model\SiteTree;
@@ -54,8 +54,12 @@ class PageRendererTest extends SapphireTest
 
     /**
      * The test theme (module-relative), then the module defaults; what a front-end request would use.
+     *
+     * The theme folder name is kept short on purpose: SS caches a compiled template in a file named after the
+     * template's path, which is absolute when the module sits outside the project (a symlinked path repository,
+     * as in CI), and that file name must stay under the 255 characters a filesystem allows.
      */
-    private const FRONT_THEMES = ['restruct/silverstripe-page-render:/tests/themes/pagerender', '$default'];
+    private const FRONT_THEMES = ['restruct/silverstripe-rendered-content-extractor:/tests/themes/fixtures', '$default'];
 
     private ?LeftAndMain $cms = null;
 

@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests\Fixtures;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures;
 
 use RuntimeException;
 use SilverStripe\CMS\Model\SiteTree;
@@ -11,7 +11,7 @@ use SilverStripe\Dev\TestOnly;
  */
 class BrokenTemplatePage extends SiteTree implements TestOnly
 {
-    private static string $table_name = 'PageRender_BrokenTemplatePage';
+    private static string $table_name = 'RenderedContentExtractor_BrokenTemplatePage';
 
     public function Explode(): string
     {

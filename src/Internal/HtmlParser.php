@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Internal;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Internal;
 
 use DOMDocument;
 use DOMNode;

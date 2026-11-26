@@ -1,9 +1,9 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests;
 
-use Restruct\Silverstripe\PageRender\ContentNarrower;
-use Restruct\Silverstripe\PageRender\HtmlHead;
+use Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower;
+use Restruct\Silverstripe\RenderedContentExtractor\HtmlHead;
 use SilverStripe\Dev\SapphireTest;
 
 /**

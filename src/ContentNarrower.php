@@ -1,10 +1,10 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender;
+namespace Restruct\Silverstripe\RenderedContentExtractor;
 
 use DOMXPath;
 use Psr\Log\LoggerInterface;
-use Restruct\Silverstripe\PageRender\Internal\HtmlParser;
+use Restruct\Silverstripe\RenderedContentExtractor\Internal\HtmlParser;
 use SilverStripe\Core\Config\Configurable;
 use SilverStripe\Core\Extensible;
 use SilverStripe\Core\Injector\Injectable;
@@ -71,7 +71,7 @@ class ContentNarrower
             $nodes = $query === null ? false : @$xpath->query($query);
             if ($nodes === false) {
                 Injector::inst()->get(LoggerInterface::class)->error(sprintf(
-                    "[page-render] ContentNarrower.ignore_selectors entry '%s' is not a supported selector; skipped",
+                    "[rendered-content-extractor] ContentNarrower.ignore_selectors entry '%s' is not a supported selector; skipped",
                     $selector
                 ));
                 continue;

@@ -1,11 +1,11 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender;
+namespace Restruct\Silverstripe\RenderedContentExtractor;
 
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
-use Restruct\Silverstripe\PageRender\Internal\HtmlParser;
+use Restruct\Silverstripe\RenderedContentExtractor\Internal\HtmlParser;
 
 /**
  * Read-only access to the head of a full rendered document, for checks on what a search engine reads there:

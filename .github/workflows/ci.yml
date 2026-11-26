@@ -90,14 +90,14 @@ jobs:
               "silverstripe/recipe-cms": "${{ matrix.cms }}",
               "silverstripe/recipe-testing": "${{ matrix.testing }}",
               "dnadesign/silverstripe-elemental": "${{ matrix.elemental }}",
-              "restruct/silverstripe-page-render": "*"
+              "restruct/silverstripe-rendered-content-extractor": "*"
             },
             "repositories": [
               { "type": "path", "url": "../module", "options": { "symlink": true } }
             ],
             "autoload-dev": {
               "psr-4": {
-                "Restruct\\\\Silverstripe\\\\PageRender\\\\Tests\\\\": "vendor/restruct/silverstripe-page-render/tests/"
+                "Restruct\\\\Silverstripe\\\\RenderedContentExtractor\\\\Tests\\\\": "vendor/restruct/silverstripe-rendered-content-extractor/tests/"
               }
             },
             "minimum-stability": "dev",
@@ -138,8 +138,8 @@ jobs:
           <phpunit bootstrap="vendor/silverstripe/framework/tests/bootstrap.php" colors="true"
                    failOnWarning="true" failOnEmptyTestSuite="true">
               <testsuites>
-                  <testsuite name="page-render">
-                      <directory>vendor/restruct/silverstripe-page-render/tests</directory>
+                  <testsuite name="rendered-content-extractor">
+                      <directory>vendor/restruct/silverstripe-rendered-content-extractor/tests</directory>
                   </testsuite>
               </testsuites>
           </phpunit>
@@ -150,7 +150,7 @@ jobs:
         env:
           # PHPUnit 11 treats a bare flush=1 argument as a test path; SS_PHPUNIT_FLUSH flushes instead
           SS_PHPUNIT_FLUSH: 1
-        run: vendor/bin/phpunit --testsuite page-render
+        run: vendor/bin/phpunit --testsuite rendered-content-extractor
 
       - name: Boot the app and build the database
         # The suite proves the classes behave; this proves the module does not break a real boot

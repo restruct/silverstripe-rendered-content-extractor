@@ -1,10 +1,10 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender\Tests;
+namespace Restruct\Silverstripe\RenderedContentExtractor\Tests;
 
-use Restruct\Silverstripe\PageRender\PageEligibility;
-use Restruct\Silverstripe\PageRender\Tests\Fixtures\EligibilityTestExtension;
-use Restruct\Silverstripe\PageRender\Tests\Fixtures\RenderTestPage;
+use Restruct\Silverstripe\RenderedContentExtractor\PageEligibility;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\EligibilityTestExtension;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPage;
 use SilverStripe\CMS\Model\RedirectorPage;
 use SilverStripe\CMS\Model\VirtualPage;
 use SilverStripe\Dev\SapphireTest;

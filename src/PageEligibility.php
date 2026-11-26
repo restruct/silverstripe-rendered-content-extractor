@@ -1,6 +1,6 @@
 <?php
 
-namespace Restruct\Silverstripe\PageRender;
+namespace Restruct\Silverstripe\RenderedContentExtractor;
 
 use SilverStripe\CMS\Model\RedirectorPage;
 use SilverStripe\CMS\Model\SiteTree;

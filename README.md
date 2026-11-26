@@ -1,8 +1,12 @@
-# Silverstripe page render
+# Silverstripe rendered content extractor
 
-Render a Silverstripe page **in-process**, through its own controller and templates, in the draft or live stage
-and as a given member, and **narrow** the result to its content. Safe to call inside a CMS request, a CLI task or
-a queued job: every piece of global state the render touches is put back.
+Render a CMS page **in-process**, through its own controller and templates, in the draft or live stage and as a
+given member, and **extract** what came out: the HTML, the response headers, the content area and the head. Safe
+to call inside a CMS request, a CLI task or a queued job: every piece of global state the render touches is put
+back.
+
+It is not an alternative renderer or a page builder, and it does not change how pages render on the site: a page
+comes out exactly as its own templates make it, and this module only reads the result.
 
 Two consumers share it, and neither needs the other:
 
@@ -21,18 +25,18 @@ No AI dependency; Markdown conversion is not part of this module. MIT licensed.
 ## Installation
 
 ```sh
-composer require restruct/silverstripe-page-render
+composer require restruct/silverstripe-rendered-content-extractor
 ```
 
 ## API
 
-Namespace `Restruct\Silverstripe\PageRender`. All services are Injectable singletons, so a project can replace
-them through the Injector.
+Namespace `Restruct\Silverstripe\RenderedContentExtractor`. All services are Injectable singletons, so a project
+can replace them through the Injector.
 
 ### Rendering: `PageRenderer`
 
 ```php
-use Restruct\Silverstripe\PageRender\PageRenderer;
+use Restruct\Silverstripe\RenderedContentExtractor\PageRenderer;
 use SilverStripe\Versioned\Versioned;
 
 $result = PageRenderer::singleton()->render(
@@ -137,7 +141,7 @@ Page types only: who may view the page, and consumer rules such as "Show in sear
 ## Configuration
 
 ```yaml
-Restruct\Silverstripe\PageRender\ContentNarrower:
+Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower:
   ignore_selectors:
     - 'aside'
     - '.share-buttons'
@@ -146,7 +150,7 @@ Restruct\Silverstripe\PageRender\ContentNarrower:
     - 'i.material-icons'
     - '//section[@class="related"]'
 
-Restruct\Silverstripe\PageRender\PageEligibility:
+Restruct\Silverstripe\RenderedContentExtractor\PageEligibility:
   excluded_classes:
     - App\Pages\LandingRedirectPage
 ```
