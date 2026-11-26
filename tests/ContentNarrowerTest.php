@@ -31,7 +31,7 @@ class ContentNarrowerTest extends SapphireTest
     {
         $content = ContentNarrower::singleton()->narrow(self::PAGE);
 
-        $this->assertSame('main', $content->getSource());
+        $this->assertSame(NarrowedContent::SOURCE_MAIN, $content->getSource());
         $this->assertSame('<h1>Title</h1><p>Body text with café</p>', $content->getHtml(), 'inner HTML of <main>, UTF-8 intact');
         $this->assertStringNotContainsString('Site menu', $content->getHtml());
         $this->assertStringNotContainsString('Site footer', $content->getHtml());
