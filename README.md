@@ -104,9 +104,9 @@ $content->getRoot();     # the DOMElement, for DOM checks
 $content->xpath()->query('.//h2', $content->getRoot());
 ```
 
-The content is the element the first matching `content_selectors` entry finds: by default the first visible
-`<main>`, else an element with `role="main"`, else the `<body>` (see [Content area](#content-area)). A fragment (a
-Layout-only render) is its own content. Before choosing, everything `ignore_selectors` matches is removed.
+The content is the element the first matching `custom_content_selectors` or `content_selectors` entry finds: by
+default the first visible `<main>`, else an element with `role="main"`, else the `<body>` (see
+[Content area](#content-area)). A fragment (a Layout-only render) is its own content. Before choosing, everything `ignore_selectors` matches is removed.
 
 ### Content area
 
@@ -126,7 +126,17 @@ are the three defaults; `SOURCE_NONE` (`'none'`) means empty input or no entry m
 a project leaves `body` out.
 
 Config lists **append**: a YAML list lands after `body`, which always matches, so it never applies. To put a
-container of your own first, replace the list:
+container of your own first, list it in `custom_content_selectors` (empty by default), which is tried **before**
+`content_selectors`:
+
+```yml
+Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower:
+  custom_content_selectors:
+    - '#content'
+```
+
+`getSource()` then returns `'#content'` on a page that has it, and a page without it falls through to the
+defaults. Or replace the list:
 
 ```php
 # app/_config.php

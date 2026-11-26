@@ -14,9 +14,9 @@ use SilverStripe\Core\Injector\Injectable;
 use SilverStripe\Core\Injector\Injector;
 
 /**
- * Narrows a rendered page to its content: the element the first matching content_selectors entry finds (by default
- * the first visible <main>, else [role=main], else the <body>), with everything ignore_selectors matches removed
- * first. What is left is what a reader (a search engine's content analysis, an AI summary, a Markdown version)
+ * Narrows a rendered page to its content: the element the first matching custom_content_selectors or
+ * content_selectors entry finds (by default the first visible <main>, else [role=main], else the <body>), with
+ * everything ignore_selectors matches removed first. What is left is what a reader (a search engine's content analysis, an AI summary, a Markdown version)
  * should treat as the page's text; site chrome and template syntax that only a browser turns into text are gone.
  *
  * The head is not part of the content: read it from the full document with head().
@@ -65,8 +65,9 @@ class ContentNarrower
      * - body: the last resort, which also catches a fragment (a Layout-only render).
      *
      * Config lists append, so a YAML list lands after 'body', which always matches: to put a container first,
-     * replace the list (Config::modify()->set() in _config.php) or prepend in updateContentSelectors. Without
-     * 'body' at the end a page can have no content root at all (getSource() 'none').
+     * add it to custom_content_selectors, replace the list (Config::modify()->set() in _config.php) or prepend in
+     * updateContentSelectors. Without 'body' at the end a page can have no content root at all (getSource()
+     * 'none').
      *
      * @config
      */
@@ -75,6 +76,15 @@ class ContentNarrower
         '[role=main]',
         'body',
     ];
+
+    /**
+     * Content containers tried before content_selectors, in order; empty by default. This is the YAML way to put
+     * a container in front: config lists append, so the same entry in content_selectors would come after 'body'
+     * and never apply. Same notation as content_selectors.
+     *
+     * @config
+     */
+    private static array $custom_content_selectors = [];
 
     /**
      * XPath per selector already translated in this request; a page has many checks, the config few entries.
@@ -107,7 +117,11 @@ class ContentNarrower
         }
 
         # The container is chosen after the removal above, so an ignored element is never the content root
-        $selectors = array_values(array_map('strval', (array) static::config()->get('content_selectors')));
+        # The project's own containers first, then the defaults; the hook sees (and may change) the whole list
+        $selectors = array_values(array_map('strval', array_merge(
+            (array) static::config()->get('custom_content_selectors'),
+            (array) static::config()->get('content_selectors')
+        )));
         $this->extend('updateContentSelectors', $selectors, $page);
 
         $root = null;

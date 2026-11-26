@@ -26,5 +26,8 @@ it renders a page as the site would and extracts the result, it is not a rendere
   of (`RenderResult::content()` passes it) for the `updateContentSelectors(&$selectors, $page)` hook, so a page
   type can name its own container. `NarrowedContent::getSource()` returns the entry that matched
   (`SOURCE_MAIN`, `SOURCE_ROLE_MAIN`, `SOURCE_BODY` for the defaults, `SOURCE_NONE` when nothing matched).
+- `ContentNarrower.custom_content_selectors`: content containers tried before `content_selectors`, empty by
+  default, so YAML can put a container in front (config lists append, which puts an entry added to
+  `content_selectors` after `body`). The `updateContentSelectors` hook receives both lists, custom entries first.
 - `HtmlHead`: title, lang, metas by name or property (x-* CMS metas filtered from lists), links by rel, JSON-LD.
 - `PageEligibility`: `excluded_classes` and an `updateIsEligible` hook with a context.
