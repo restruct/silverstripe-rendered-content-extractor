@@ -100,11 +100,12 @@ class RenderResult
     }
 
     /**
-     * The content of the page (ContentNarrower), computed once.
+     * The content of the page (ContentNarrower), computed once. The page is passed along, so an
+     * updateContentSelectors extension can choose the container per page type.
      */
     public function content(): NarrowedContent
     {
-        return $this->content ??= ContentNarrower::singleton()->narrow($this->html);
+        return $this->content ??= ContentNarrower::singleton()->narrow($this->html, $this->page);
     }
 
     /**

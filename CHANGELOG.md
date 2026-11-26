@@ -18,7 +18,13 @@ it renders a page as the site would and extracts the result, it is not a rendere
 - `PageRenderer::isRendering()`: true while a render or `isolated()` runs, so page code can skip side effects
   (view counters, mail, outside calls) for a render that is not a real visit.
 - `PageRenderer::isolated()`: the same save/reset/restore of global state for callers that render their own way.
-- `ContentNarrower::narrow()`: the first visible `<main>`, else the body, minus `ignore_selectors` (CSS compound
-  selectors or XPath; defaults `[data-content-ignore]`, the `[data-ai-ignore]` alias and Vue directives).
+- `ContentNarrower::narrow()`: the content area minus `ignore_selectors` (CSS compound selectors or XPath;
+  defaults `[data-content-ignore]`, the `[data-ai-ignore]` alias and Vue directives).
+- `ContentNarrower.content_selectors`: where the content area is, an ordered list where the first match wins, in
+  the `ignore_selectors` notation; default `main:not([hidden])`, `[role=main]`, `body`. The selector parser
+  understands `:not(...)` around a compound selector. `narrow($html, $page)` takes the page the HTML is a render
+  of (`RenderResult::content()` passes it) for the `updateContentSelectors(&$selectors, $page)` hook, so a page
+  type can name its own container. `NarrowedContent::getSource()` returns the entry that matched
+  (`SOURCE_MAIN`, `SOURCE_ROLE_MAIN`, `SOURCE_BODY` for the defaults, `SOURCE_NONE` when nothing matched).
 - `HtmlHead`: title, lang, metas by name or property (x-* CMS metas filtered from lists), links by rel, JSON-LD.
 - `PageEligibility`: `excluded_classes` and an `updateIsEligible` hook with a context.

@@ -95,17 +95,62 @@ $html = PageRenderer::singleton()->isolated(Versioned::LIVE, null, function () u
 ### Narrowing: `ContentNarrower`
 
 ```php
-$content = ContentNarrower::singleton()->narrow($html);   # or $result->content()
+$content = ContentNarrower::singleton()->narrow($html, $page);   # or $result->content(); $page is optional
 
 $content->getHtml();     # the content's HTML (the root's children)
 $content->getText();     # one line of text, words split at block boundaries, scripts left out
-$content->getSource();   # 'main', 'body' or 'none'
+$content->getSource();   # the content_selectors entry that matched ('main:not([hidden])'), or 'none'
 $content->getRoot();     # the DOMElement, for DOM checks
 $content->xpath()->query('.//h2', $content->getRoot());
 ```
 
-The content is the first visible `<main>` if the page has one, otherwise the `<body>`. A fragment (a Layout-only
-render) is its own content. Before choosing, everything `ignore_selectors` matches is removed.
+The content is the element the first matching `content_selectors` entry finds: by default the first visible
+`<main>`, else an element with `role="main"`, else the `<body>` (see [Content area](#content-area)). A fragment (a
+Layout-only render) is its own content. Before choosing, everything `ignore_selectors` matches is removed.
+
+### Content area
+
+Which element is the content is `ContentNarrower.content_selectors`: an ordered list, and the **first entry that
+matches** is the content root. The order of the list decides, not the order of the elements in the page. Entries
+use the same notation as `ignore_selectors` (below), with the same parser.
+
+| Default | Matches |
+| --- | --- |
+| `main:not([hidden])` | the first visible `<main>`; `<main hidden>` is how a page marks an inactive main element |
+| `[role=main]` | a theme that marks its content area with the ARIA role instead of the element |
+| `body` | the last resort; a fragment (a Layout-only render) lands here too |
+
+`getSource()` returns the entry that matched, as written in config, so a check can tell a page with a content
+area from one that fell back to the body. `NarrowedContent::SOURCE_MAIN`, `SOURCE_ROLE_MAIN` and `SOURCE_BODY`
+are the three defaults; `SOURCE_NONE` (`'none'`) means empty input or no entry matched, which can only happen when
+a project leaves `body` out.
+
+Config lists **append**: a YAML list lands after `body`, which always matches, so it never applies. To put a
+container of your own first, replace the list:
+
+```php
+# app/_config.php
+Config::modify()->set(ContentNarrower::class, 'content_selectors', ['#content', 'main:not([hidden])', 'body']);
+```
+
+or, per page type, prepend in the `updateContentSelectors(array &$selectors, ?SiteTree $page)` hook on
+`ContentNarrower`. `$page` is the page the HTML is a render of: `RenderResult::content()` passes it, a direct
+`narrow($html)` call without one passes null.
+
+```php
+class ContentNarrowerExtension extends Extension
+{
+    protected function updateContentSelectors(array &$selectors, ?SiteTree $page): void
+    {
+        if ($page instanceof LandingPage) {
+            array_unshift($selectors, '.landing-content');
+        }
+    }
+}
+```
+
+The hook changes the list for that call only. `ignore_selectors` still apply to whatever container is chosen:
+they are removed first, so an ignored element is never the content root and nothing ignored is left inside it.
 
 ### The head: `HtmlHead`
 
@@ -155,8 +200,9 @@ Restruct\Silverstripe\RenderedContentExtractor\PageEligibility:
     - App\Pages\LandingRedirectPage
 ```
 
-`ignore_selectors` entries are one CSS compound selector (tag, `*`, `.class`, `#id`, `[attr]`, `[attr=value]`,
-combined without spaces) or an XPath expression (starting with `/` or `(`). Combinators, pseudo-classes and other
+`ignore_selectors` (and `content_selectors`) entries are one CSS compound selector (tag, `*`, `.class`, `#id`,
+`[attr]`, `[attr=value]`, and `:not(...)` around a compound of those, combined without spaces: `p:not(.keep)`) or
+an XPath expression (starting with `/` or `(`). Combinators, other pseudo-classes, a nested `:not()` and other
 attribute operators are not supported: such an entry is logged as an error and skipped. Lists append to the
 defaults:
 
@@ -216,7 +262,7 @@ save and restore it in `onBeforeIsolate(string $stage, ?Member $member)` and `on
 | Class | Hook |
 | --- | --- |
 | `PageRenderer` | `onBeforeIsolate($stage, $member)`, `onAfterIsolate($stage, $member)`, `updateRenderResult(&$result)` |
-| `ContentNarrower` | `updateNarrowedContent($content, $html)` |
+| `ContentNarrower` | `updateContentSelectors(&$selectors, $page)` (before the container is chosen), `updateNarrowedContent($content, $html)` |
 | `PageEligibility` | `updateIsEligible(&$eligible, $page, $context)` (may narrow or widen) |
 
 ## Tests

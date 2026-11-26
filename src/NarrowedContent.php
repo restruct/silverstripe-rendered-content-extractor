@@ -9,24 +9,31 @@ use DOMXPath;
 use Restruct\Silverstripe\RenderedContentExtractor\Internal\HtmlParser;
 
 /**
- * The content of a rendered page, as ContentNarrower left it: the root element (main or body) inside the parsed
- * document, with the ignored elements already removed. Checks can query the DOM directly (xpath(), getRoot()) or
+ * The content of a rendered page, as ContentNarrower left it: the root element (what the first matching
+ * content_selectors entry found) inside the parsed document, with the ignored elements already removed. Checks can query the DOM directly (xpath(), getRoot()) or
  * take the HTML or the text.
  */
 class NarrowedContent
 {
     /**
-     * The content root was the page's <main>.
+     * The content root was the page's first visible <main>: the default content_selectors entry for it. getSource()
+     * returns the entry as configured, so this compares equal while the defaults are in use.
      */
-    public const SOURCE_MAIN = 'main';
+    public const SOURCE_MAIN = 'main:not([hidden])';
 
     /**
-     * No (visible) <main>: the content root is the <body>. A fragment (a Layout-only render) lands here as well.
+     * No visible <main>, but an element with role="main": the default content_selectors entry for it.
+     */
+    public const SOURCE_ROLE_MAIN = '[role=main]';
+
+    /**
+     * Neither: the content root is the <body>, the last default entry. A fragment (a Layout-only render) lands here
+     * as well.
      */
     public const SOURCE_BODY = 'body';
 
     /**
-     * Nothing to narrow: empty input.
+     * Nothing to narrow: empty input, or no content_selectors entry matched.
      */
     public const SOURCE_NONE = 'none';
 
@@ -54,7 +61,8 @@ class NarrowedContent
     }
 
     /**
-     * Where the content root came from: SOURCE_MAIN, SOURCE_BODY or SOURCE_NONE.
+     * Where the content root came from: the content_selectors entry that matched, as configured (trimmed); with the
+     * defaults SOURCE_MAIN, SOURCE_ROLE_MAIN or SOURCE_BODY. SOURCE_NONE when there is no root.
      */
     public function getSource(): string
     {
