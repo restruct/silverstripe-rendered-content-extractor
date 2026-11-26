@@ -5,6 +5,8 @@ and the module uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-26
+
 First release as restruct/silverstripe-rendered-content-extractor, namespace
 `Restruct\Silverstripe\RenderedContentExtractor`. It was developed (never released) as
 restruct/silverstripe-page-render, namespace `Restruct\Silverstripe\PageRender`; the name now says what it does:
