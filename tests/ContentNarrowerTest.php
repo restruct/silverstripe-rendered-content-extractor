@@ -6,6 +6,11 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
 use Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower;
+use Restruct\Silverstripe\RenderedContentExtractor\NarrowedContent;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\ContentSelectorsTestExtension;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPage;
+use SilverStripe\CMS\Model\SiteTree;
+use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Injector\Injector;
 use SilverStripe\Dev\SapphireTest;
 
@@ -160,5 +165,201 @@ class ContentNarrowerTest extends SapphireTest
 
         $this->assertSame('body', $content->getSource());
         $this->assertSame('<p>Rest</p>', $content->getHtml());
+    }
+
+    public function testTheDefaultContentSelectors(): void
+    {
+        $this->assertSame(
+            ['main:not([hidden])', '[role=main]', 'body'],
+            ContentNarrower::config()->get('content_selectors')
+        );
+        $this->assertSame('main:not([hidden])', NarrowedContent::SOURCE_MAIN, 'the constants name the default selectors');
+        $this->assertSame('[role=main]', NarrowedContent::SOURCE_ROLE_MAIN);
+        $this->assertSame('body', NarrowedContent::SOURCE_BODY);
+    }
+
+    public function testGetSourceReportsTheSelectorThatMatched(): void
+    {
+        $content = ContentNarrower::singleton()->narrow(self::PAGE);
+
+        $this->assertSame('main:not([hidden])', $content->getSource());
+        $this->assertSame('<h1>Title</h1><p>Body text with café</p>', $content->getHtml());
+    }
+
+    public function testAThemeWithoutMainFallsToRoleMain(): void
+    {
+        $content = ContentNarrower::singleton()->narrow(
+            '<html><body><div class="menu">Menu</div><div role="main"><p>Role content</p></div></body></html>'
+        );
+
+        $this->assertSame('[role=main]', $content->getSource());
+        $this->assertSame('<p>Role content</p>', $content->getHtml());
+    }
+
+    public function testAThemeWithoutMainOrRoleMainFallsToTheBody(): void
+    {
+        $content = ContentNarrower::singleton()->narrow(
+            '<html><body><div class="menu">Menu</div><div id="content"><p>Text</p></div></body></html>'
+        );
+
+        $this->assertSame('body', $content->getSource());
+        $this->assertSame('<div class="menu">Menu</div><div id="content"><p>Text</p></div>', $content->getHtml());
+    }
+
+    public function testAHiddenMainIsSkipped(): void
+    {
+        # Only hidden <main> elements: the next selector applies, not the hidden one
+        $content = ContentNarrower::singleton()->narrow(
+            '<body><main hidden><p>Inactive</p></main><div role="main"><p>Active</p></div></body>'
+        );
+        $this->assertSame('[role=main]', $content->getSource());
+        $this->assertSame('<p>Active</p>', $content->getHtml());
+
+        # A hidden one before a visible one: the visible one
+        $content = ContentNarrower::singleton()->narrow(
+            '<body><main hidden><p>Inactive</p></main><main><p>Active</p></main></body>'
+        );
+        $this->assertSame('main:not([hidden])', $content->getSource());
+        $this->assertSame('<p>Active</p>', $content->getHtml());
+    }
+
+    public function testACustomSelectorFirst(): void
+    {
+        # A project that puts its own container first replaces the list (YAML would append it after 'body')
+        Config::modify()->set(ContentNarrower::class, 'content_selectors', ['#content', 'main:not([hidden])', 'body']);
+
+        $content = ContentNarrower::singleton()->narrow(
+            '<body><main><div id="content"><p>Article</p></div><aside>Related</aside></main></body>'
+        );
+
+        $this->assertSame('#content', $content->getSource());
+        $this->assertSame('<p>Article</p>', $content->getHtml());
+    }
+
+    public function testTheFirstSelectorInTheListWinsNotTheFirstElementInTheDocument(): void
+    {
+        $html = '<body><main><p>Main</p></main><div role="main"><p>Role</p></div></body>';
+
+        Config::modify()->set(ContentNarrower::class, 'content_selectors', ['[role=main]', 'main', 'body']);
+        $content = ContentNarrower::singleton()->narrow($html);
+        $this->assertSame('[role=main]', $content->getSource());
+        $this->assertSame('<p>Role</p>', $content->getHtml());
+
+        Config::modify()->set(ContentNarrower::class, 'content_selectors', ['main', '[role=main]', 'body']);
+        $content = ContentNarrower::singleton()->narrow($html);
+        $this->assertSame('main', $content->getSource());
+        $this->assertSame('<p>Main</p>', $content->getHtml());
+    }
+
+    public function testAnXPathContentSelectorIsReportedAsConfigured(): void
+    {
+        Config::modify()->set(ContentNarrower::class, 'content_selectors', ['//div[@class="page"]', 'body']);
+
+        $content = ContentNarrower::singleton()->narrow('<body><div class="page"><p>X</p></div></body>');
+
+        $this->assertSame('//div[@class="page"]', $content->getSource());
+        $this->assertSame('<p>X</p>', $content->getHtml());
+    }
+
+    public function testNoContentSelectorMatches(): void
+    {
+        # Without 'body' as the last resort a page can have no content area at all
+        Config::modify()->set(ContentNarrower::class, 'content_selectors', ['main']);
+
+        $content = ContentNarrower::singleton()->narrow('<body><p>No main</p></body>');
+
+        $this->assertSame('none', $content->getSource());
+        $this->assertNull($content->getRoot());
+        $this->assertSame('', $content->getHtml());
+    }
+
+    public function testAnUnsupportedContentSelectorIsLoggedAndSkipped(): void
+    {
+        $handler = new TestHandler();
+        Injector::inst()->registerService(new Logger('test', [$handler]), LoggerInterface::class);
+        Config::modify()->set(ContentNarrower::class, 'content_selectors', ['main > p', '//p[', 'main', 'body']);
+
+        $content = ContentNarrower::singleton()->narrow('<body><main><p>Keep</p></main></body>');
+
+        $this->assertSame('main', $content->getSource());
+        $this->assertTrue($handler->hasErrorThatContains("content_selectors entry 'main > p'"));
+        $this->assertTrue($handler->hasErrorThatContains("content_selectors entry '//p['"));
+    }
+
+    public function testIgnoreSelectorsApplyToTheChosenContainer(): void
+    {
+        # Removed before the container is chosen: an ignored <main> is not the content, and nothing ignored is
+        # left inside the one that is
+        ContentNarrower::config()->merge('ignore_selectors', ['main.skip', '.share']);
+
+        $content = ContentNarrower::singleton()->narrow(
+            '<body><main class="skip">Old</main><div role="main"><p>Keep</p><div class="share">Share</div></div></body>'
+        );
+
+        $this->assertSame('[role=main]', $content->getSource());
+        $this->assertSame('<p>Keep</p>', $content->getHtml());
+    }
+
+    public function testThePageTypeHookChangesTheSelectors(): void
+    {
+        ContentNarrower::add_extension(ContentSelectorsTestExtension::class);
+        ContentSelectorsTestExtension::$pages = [];
+        $html = '<body><header><p>Lede</p></header><main><p>Main</p></main></body>';
+        $page = RenderTestPage::create();
+        $other = SiteTree::create();
+        try {
+            $narrower = ContentNarrower::create();
+
+            $content = $narrower->narrow($html, $page);
+            $this->assertSame('header', $content->getSource(), 'this page type reads its header first');
+            $this->assertSame('<p>Lede</p>', $content->getHtml());
+
+            $this->assertSame('main:not([hidden])', $narrower->narrow($html, $other)->getSource(), 'other page types');
+            $this->assertSame('main:not([hidden])', $narrower->narrow($html)->getSource(), 'no page');
+            $this->assertSame([$page, $other, null], ContentSelectorsTestExtension::$pages);
+
+            # The hook changes this call's list only, not the config
+            $this->assertSame(
+                ['main:not([hidden])', '[role=main]', 'body'],
+                ContentNarrower::config()->get('content_selectors')
+            );
+        } finally {
+            ContentNarrower::remove_extension(ContentSelectorsTestExtension::class);
+        }
+    }
+
+    public function testNotInSelectorTranslation(): void
+    {
+        $narrower = ContentNarrower::singleton();
+
+        $this->assertSame('//main[not(@hidden)]', $narrower->selectorToXPath('main:not([hidden])'));
+        $this->assertSame("//*[@role='main']", $narrower->selectorToXPath('[role=main]'));
+        $this->assertSame(
+            "//div[not(contains(concat(' ', normalize-space(@class), ' '), ' a '))]",
+            $narrower->selectorToXPath('div:not(.a)')
+        );
+        $this->assertSame(
+            "//section[@id='x' and not(@hidden) and not(@data-y='z')]",
+            $narrower->selectorToXPath('section#x:not([hidden]):not([data-y=z])')
+        );
+        $this->assertSame('//*[not(self::aside)]', $narrower->selectorToXPath(':not(aside)'));
+        $this->assertSame(
+            "//p[not(self::p and contains(concat(' ', normalize-space(@class), ' '), ' a ') and @hidden)]",
+            $narrower->selectorToXPath('p:not(p.a[hidden])'),
+            'a compound inside :not() must match as a whole'
+        );
+        $this->assertNull($narrower->selectorToXPath('main:not(:hover)'), 'only simple selectors inside :not()');
+        $this->assertNull($narrower->selectorToXPath('main:not(.a .b)'), 'no combinators inside :not()');
+        $this->assertNull($narrower->selectorToXPath('main:not()'));
+        $this->assertNull($narrower->selectorToXPath('main:not([hidden])x'));
+    }
+
+    public function testNotInAnIgnoreSelector(): void
+    {
+        ContentNarrower::config()->merge('ignore_selectors', ['p:not(.keep)']);
+
+        $content = ContentNarrower::singleton()->narrow('<main><p class="keep">A</p><p>B</p><div>C</div></main>');
+
+        $this->assertSame('<p class="keep">A</p><div>C</div>', $content->getHtml());
     }
 }

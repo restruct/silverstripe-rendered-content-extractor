@@ -9,9 +9,11 @@ use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use Psr\Log\LoggerInterface;
 use ReflectionProperty;
+use Restruct\Silverstripe\RenderedContentExtractor\ContentNarrower;
 use Restruct\Silverstripe\RenderedContentExtractor\NarrowedContent;
 use Restruct\Silverstripe\RenderedContentExtractor\PageRenderer;
 use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\BrokenTemplatePage;
+use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\ContentSelectorsTestExtension;
 use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPage;
 use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPageController;
 use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\ThrowingTestPage;
@@ -353,6 +355,25 @@ class PageRendererTest extends SapphireTest
         $this->assertSame(self::FRONT_THEMES, $seen['themes']);
         $this->assertSame([], $seen['session']);
         $this->assertCmsStateRestored($state, $member);
+    }
+
+    public function testContentPassesItsPageToTheSelectorHook(): void
+    {
+        [$page] = $this->publishedPageWithDraftChanges();
+        ContentNarrower::add_extension(ContentSelectorsTestExtension::class);
+        ContentSelectorsTestExtension::$pages = [];
+        try {
+            $result = PageRenderer::singleton()->render($page);
+            $content = $result->content();
+
+            # The fixture extension reads a RenderTestPage's <header> first
+            $this->assertSame('header', $content->getSource());
+            $this->assertStringContainsString('Site menu', $content->getHtml());
+            $this->assertCount(1, ContentSelectorsTestExtension::$pages);
+            $this->assertSame($result->getPage(), ContentSelectorsTestExtension::$pages[0], 'the page as read in that stage');
+        } finally {
+            ContentNarrower::remove_extension(ContentSelectorsTestExtension::class);
+        }
     }
 
     /**
