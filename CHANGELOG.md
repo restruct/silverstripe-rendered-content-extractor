@@ -5,6 +5,13 @@ and the module uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Absolute URLs in a render came out as `http://` on an https site: the render request is a bare `HTTPRequest`,
+  whose scheme defaults to http, and `Director::is_https()` asks the current request before the base URL. The
+  render request now takes the scheme and `Host` header of the request it runs inside, or, outside any request
+  (a CLI task, a queued job), the scheme `Director::is_https()` derives from `SS_BASE_URL`.
+
 ## [0.1.1] - 2026-11-27
 
 ### Fixed

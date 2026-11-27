@@ -255,7 +255,7 @@ render, and restores it afterwards, also when the page throws:
 | `HTTPCacheControlMiddleware` | an Injector singleton page code changes; a fresh one for the render |
 | Director current page | `ContentController` sets it, then nulls it instead of restoring it |
 | Controller stack | a `ContentController` is pushed for code that assumes `Controller::curr()`; anything left above the caller's controller is popped (a page that throws a non-HTTP exception never pops itself) |
-| Injector `HTTPRequest` and the session | the render request, with a fresh empty session: the caller's session is neither read nor written |
+| Injector `HTTPRequest` and the session | the render request, with a fresh empty session: the caller's session is neither read nor written. It takes the scheme and `Host` header of the caller's request (outside any request, the scheme of `SS_BASE_URL`), so absolute URLs come out as the live site outputs them |
 | Current member | `Member::actAs()`; null = anonymous |
 | `$_SERVER['REQUEST_URI']` | the page's URL while its controller runs: SS5 rewrites `#anchor` links from it |
 | `SSViewer::$topLevel` (SS5) | the template engine's stack, left unbalanced by a template that throws |

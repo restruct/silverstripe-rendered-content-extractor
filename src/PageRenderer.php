@@ -54,7 +54,8 @@ use Throwable;
  *   anything left above the caller's controller is popped (ContentController pops itself only on an
  *   HTTPResponse_Exception, not on other exceptions).
  * - Injector HTTPRequest service and the session: the render request, with a fresh empty Session, so the
- *   CMS session is neither read nor written.
+ *   CMS session is neither read nor written. It takes the scheme and Host header of the request it runs inside
+ *   (or, outside any request, the scheme of SS_BASE_URL), so absolute URLs match the live site's.
  * - Current member: Member::actAs(), null for an anonymous visitor.
  * - $_SERVER['REQUEST_URI']: the page's URL while its controller runs; SS5 rewrites '#anchor' links from it.
  * - SS5's SSViewer::$topLevel: the template engine's stack, left unbalanced by a template that throws.
@@ -307,11 +308,29 @@ class PageRenderer
 
     /**
      * A GET request with a fresh session, so nothing of the session of the request we run inside is read or written.
+     *
+     * It carries the scheme and Host header of the request it runs inside, so absolute URLs in the render come out
+     * as the live site would output them. Director::is_https() and Director::host() ask the current request before
+     * the base URL, and a bare HTTPRequest says http and has no Host. Outside any request (a CLI task, a queued
+     * job) the scheme is the one Director::is_https() derives without a request: SS_BASE_URL (default_base_url).
+     * alternate_base_url, when set, overrides both in Director either way.
      */
     protected function newRequest(string $url, array $vars = []): HTTPRequest
     {
+        # Read before anything is registered: inside isolated() this is the render request, which already carries
+        # what it took from the outer request, so nested renders keep it too
+        $current = Injector::inst()->has(HTTPRequest::class) ? Injector::inst()->get(HTTPRequest::class) : null;
+        $https = Director::is_https($current);
+
         $request = new HTTPRequest('GET', $url, $vars);
         $request->setSession(new Session([]));
+        $request->setScheme($https ? 'https' : 'http');
+        # The Host header as the web server or TrustedProxyMiddleware (X-Forwarded-Host) put it on the request;
+        # without one Director::host() falls back to HTTP_HOST and the base URL, as it would anyway
+        $host = $current?->getHeader('Host');
+        if ($host) {
+            $request->addHeader('Host', $host);
+        }
         return $request;
     }
 
