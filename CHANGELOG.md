@@ -5,6 +5,8 @@ and the module uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-27
+
 ### Fixed
 
 - The homepage rendered as a 301 to the base URL: `ContentController::init()` redirects it unless
