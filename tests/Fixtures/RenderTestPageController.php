@@ -2,7 +2,9 @@
 
 namespace Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures;
 
+use ReflectionProperty;
 use SilverStripe\CMS\Controllers\ContentController;
+use SilverStripe\CMS\Controllers\RootURLController;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPRequest;
@@ -51,6 +53,8 @@ class RenderTestPageController extends ContentController implements TestOnly
             'injectedRequestIsOurs' => $injectedRequest === $request,
             'url' => $request->getURL(),
             'cache' => HTTPCacheControlMiddleware::singleton(),
+            # Protected, no getter: whether ContentController::init() treats the request as one at the site root
+            'isAtRoot' => (new ReflectionProperty(RootURLController::class, 'is_at_root'))->getValue(),
         ];
 
         $this->getResponse()->addHeader('X-Robots-Tag', 'noindex, nofollow');

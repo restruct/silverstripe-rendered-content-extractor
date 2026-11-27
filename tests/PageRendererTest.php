@@ -19,6 +19,7 @@ use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\RenderTestPage
 use Restruct\Silverstripe\RenderedContentExtractor\Tests\Fixtures\ThrowingTestPage;
 use SilverStripe\Admin\LeftAndMain;
 use SilverStripe\CMS\Controllers\ContentController;
+use SilverStripe\CMS\Controllers\RootURLController;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\ContentNegotiator;
 use SilverStripe\Control\Controller;
@@ -374,6 +375,60 @@ class PageRendererTest extends SapphireTest
         } finally {
             ContentNarrower::remove_extension(ContentSelectorsTestExtension::class);
         }
+    }
+
+    public function testTheHomepageRendersAsItselfAndNotAsARedirectToTheRoot(): void
+    {
+        # ContentController::init() redirects the homepage to '/' unless RootURLController handled the request
+        $home = RenderTestPage::create(['Title' => 'Home page', 'URLSegment' => RootURLController::get_homepage_link()]);
+        $home->write();
+        $home->publishSingle();
+        $this->assertFalse($this->isAtRoot(), 'fixture: not inside a request RootURLController handled');
+
+        $result = PageRenderer::singleton()->render($home);
+
+        $this->assertSame(200, $result->getStatusCode(), 'not a 301 to the base URL: ' . $result->getHeader('Location'));
+        $this->assertStringContainsString('Home page', $result->getHtml());
+        $this->assertTrue(RenderTestPageController::$observed['isAtRoot'], 'rendered as a request at the root');
+        $this->assertFalse($this->isAtRoot(), 'put back afterwards');
+
+        # An action on the homepage is never redirected, and still renders
+        $detail = PageRenderer::singleton()->render($home, Versioned::LIVE, null, 'detail', ['q' => 'home']);
+        $this->assertSame(200, $detail->getStatusCode(), (string) $detail->getError());
+        $this->assertStringContainsString('DETAIL home', $detail->getHtml());
+        $this->assertFalse($this->isAtRoot());
+    }
+
+    public function testTheRootFlagIsRestoredWhenTheHomepageThrows(): void
+    {
+        Injector::inst()->registerService(new Logger('test', [new TestHandler()]), LoggerInterface::class);
+        $home = ThrowingTestPage::create(['Title' => 'Broken home', 'URLSegment' => RootURLController::get_homepage_link()]);
+        $home->write();
+        $home->publishSingle();
+
+        $result = PageRenderer::singleton()->render($home);
+
+        $this->assertSame(500, $result->getStatusCode(), 'the page threw, it was not redirected');
+        $this->assertFalse($this->isAtRoot(), 'put back, also after an exception');
+    }
+
+    public function testANonHomePageIsNotTreatedAsTheRoot(): void
+    {
+        [$page] = $this->publishedPageWithDraftChanges();
+
+        $result = PageRenderer::singleton()->render($page);
+
+        $this->assertSame(200, $result->getStatusCode(), (string) $result->getError());
+        $this->assertFalse(RenderTestPageController::$observed['isAtRoot'], 'only the homepage is rendered as the root');
+        $this->assertFalse($this->isAtRoot());
+    }
+
+    /**
+     * RootURLController's protected flag for "this request came in at the site root".
+     */
+    private function isAtRoot(): bool
+    {
+        return (new ReflectionProperty(RootURLController::class, 'is_at_root'))->getValue();
     }
 
     /**
