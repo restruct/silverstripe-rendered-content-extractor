@@ -423,6 +423,65 @@ class PageRendererTest extends SapphireTest
         $this->assertFalse($this->isAtRoot());
     }
 
+    public function testAbsoluteLinksFollowTheSchemeAndHostOfTheRequestTheRenderRunsIn(): void
+    {
+        [$page] = $this->publishedPageWithDraftChanges();
+        # A CMS request over https, its host as TrustedProxyMiddleware or the web server put it on the request
+        $request = new HTTPRequest('POST', 'admin/pages/check');
+        $request->setSession(new Session([]));
+        $request->setScheme('https');
+        $request->addHeader('Host', 'www.example.test');
+        $hadRequest = Injector::inst()->has(HTTPRequest::class);
+        $previous = $hadRequest ? Injector::inst()->get(HTTPRequest::class) : null;
+        Injector::inst()->registerService($request, HTTPRequest::class);
+        try {
+            $result = PageRenderer::singleton()->render($page);
+        } finally {
+            if ($hadRequest) {
+                Injector::inst()->registerService($previous, HTTPRequest::class);
+            } else {
+                Injector::inst()->unregisterNamedObject(HTTPRequest::class);
+            }
+        }
+
+        $this->assertSame(200, $result->getStatusCode(), (string) $result->getError());
+        $this->assertStringContainsString(
+            '<link rel="canonical" href="https://www.example.test/render-page',
+            $result->getHtml(),
+            'absolute URLs as the live site would output them for this request'
+        );
+    }
+
+    public function testAbsoluteLinksFollowAnHttpsBaseUrlOutsideAnyRequest(): void
+    {
+        [$page] = $this->publishedPageWithDraftChanges();
+        Director::config()->set('default_base_url', 'https://www.example.test/');
+        $hadRequest = Injector::inst()->has(HTTPRequest::class);
+        $previous = $hadRequest ? Injector::inst()->get(HTTPRequest::class) : null;
+        Injector::inst()->unregisterNamedObject(HTTPRequest::class);
+        # Director::host() reads HTTP_HOST before the base URL; a CLI task or queued job has none of its own
+        $hadHost = array_key_exists('HTTP_HOST', $_SERVER);
+        $host = $_SERVER['HTTP_HOST'] ?? null;
+        unset($_SERVER['HTTP_HOST']);
+        try {
+            $result = PageRenderer::singleton()->render($page);
+        } finally {
+            if ($hadHost) {
+                $_SERVER['HTTP_HOST'] = $host;
+            }
+            if ($hadRequest) {
+                Injector::inst()->registerService($previous, HTTPRequest::class);
+            }
+        }
+
+        $this->assertSame(200, $result->getStatusCode(), (string) $result->getError());
+        $this->assertStringContainsString(
+            '<link rel="canonical" href="https://www.example.test/render-page',
+            $result->getHtml(),
+            'the scheme of the base URL, not the http a bare request defaults to'
+        );
+    }
+
     /**
      * RootURLController's protected flag for "this request came in at the site root".
      */
