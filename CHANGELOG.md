@@ -5,6 +5,13 @@ and the module uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The homepage rendered as a 301 to the base URL: `ContentController::init()` redirects it unless
+  `RootURLController` handled the request, which a render (straight through `ModelAsController`) never does.
+  `PageRenderer` now sets `RootURLController::$is_at_root` while the homepage renders and puts the previous value
+  back afterwards, also when the page throws. Other pages are not affected.
+
 ## [0.1.0] - 2026-11-26
 
 First release as restruct/silverstripe-rendered-content-extractor, namespace

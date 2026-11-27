@@ -259,6 +259,7 @@ render, and restores it afterwards, also when the page throws:
 | Current member | `Member::actAs()`; null = anonymous |
 | `$_SERVER['REQUEST_URI']` | the page's URL while its controller runs: SS5 rewrites `#anchor` links from it |
 | `SSViewer::$topLevel` (SS5) | the template engine's stack, left unbalanced by a template that throws |
+| `RootURLController::$is_at_root` | homepage only: true while it renders, as for a request to `/`; otherwise `ContentController::init()` answers the homepage with a 301 to the root |
 
 Values with a "not set, use config" state (themes, hash-link rewriting, content negotiation, current page) are
 saved raw, so restoring them does not pin the resolved value.

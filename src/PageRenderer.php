@@ -8,6 +8,7 @@ use ReflectionException;
 use ReflectionProperty;
 use SilverStripe\CMS\Controllers\ContentController;
 use SilverStripe\CMS\Controllers\ModelAsController;
+use SilverStripe\CMS\Controllers\RootURLController;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\ContentNegotiator;
 use SilverStripe\Control\Controller;
@@ -57,6 +58,8 @@ use Throwable;
  * - Current member: Member::actAs(), null for an anonymous visitor.
  * - $_SERVER['REQUEST_URI']: the page's URL while its controller runs; SS5 rewrites '#anchor' links from it.
  * - SS5's SSViewer::$topLevel: the template engine's stack, left unbalanced by a template that throws.
+ * - RootURLController::$is_at_root, for the homepage only: true while it renders, as when RootURLController
+ *   handles a request for '/'. Without it ContentController::init() answers the homepage with a 301 to the root.
  *
  * Not covered: state owned by other modules (a Fluent locale, a subsite), which an extension can save and restore
  * in onBeforeIsolate / onAfterIsolate; <% cached %> partials, which render from the partial cache as on the front
@@ -256,6 +259,8 @@ class PageRenderer
         $_SERVER['REQUEST_URI'] = Director::baseURL() . $path . ($vars ? '?' . http_build_query($vars) : '');
 
         $controller = ModelAsController::controller_for($record);
+        # The homepage, reached via ModelAsController and not RootURLController, would be redirected to the root
+        $atRoot = $this->enterRootFor($record);
         try {
             $response = $controller->handleRequest($request);
         } catch (HTTPResponse_Exception $e) {
@@ -267,6 +272,9 @@ class PageRenderer
             } else {
                 unset($_SERVER['REQUEST_URI']);
             }
+            if ($atRoot !== null) {
+                $this->writeStatic(RootURLController::class, 'is_at_root', $atRoot);
+            }
         }
         return new RenderResult(
             $response->getStatusCode(),
@@ -275,6 +283,26 @@ class PageRenderer
             $record,
             $stage
         );
+    }
+
+    /**
+     * For the homepage: mark the request as one at the site root, as RootURLController::handleRequest() does for
+     * '/', and return the previous value of the flag for the caller to put back. ContentController::init()
+     * otherwise sees should_be_on_root() and answers with a 301 to the base URL. Null (nothing changed) for any
+     * other page, or when the flag is not there to set.
+     */
+    private function enterRootFor(SiteTree $record): ?bool
+    {
+        if (!class_exists(RootURLController::class) || !RootURLController::should_be_on_root($record)) {
+            return null;
+        }
+        $previous = $this->readStatic(RootURLController::class, 'is_at_root', null);
+        if ($previous === null) {
+            # Renamed or removed in a later CMS version: leave it alone rather than guess
+            return null;
+        }
+        $this->writeStatic(RootURLController::class, 'is_at_root', true);
+        return (bool) $previous;
     }
 
     /**
