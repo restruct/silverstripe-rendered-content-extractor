@@ -5,6 +5,8 @@ and the module uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-27
+
 ### Fixed
 
 - Absolute URLs in a render came out as `http://` on an https site: the render request is a bare `HTTPRequest`,
